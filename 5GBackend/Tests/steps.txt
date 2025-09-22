@@ -1,0 +1,55 @@
+### ## Phase 1: Data Preparation & Labeling 📝
+
+This is where you turn your raw experimental data into a single, usable "ground truth" dataset.
+
+1.  **Consolidate All Test Data:**
+    * Write a Python script using `pandas` and `glob` to automatically find all your `processed_data_*.csv` files.
+    * Loop through them, load each one into a DataFrame, and combine them into one **master DataFrame**.
+    * **Crucial:** As you load each file, create and fill a new `test_id` column so you always know which experiment each row came from.
+
+2.  **Create a Labeling Key:**
+    * Watch the synchronized videos for each `test_id`. In a separate, simple CSV file (`labels.csv`), log the exact timestamp when the main slope failure begins.
+    * Your `labels.csv` should have columns like: `test_id`, `failure_timestamp`, `pre_failure_window_seconds` (e.g., 30 seconds).
+
+3.  **Apply Labels to the Master DataFrame:**
+    * Load your `labels.csv` key file.
+    * Write a function that iterates through your master DataFrame and creates a new `label` column.
+    * Use your labeling key to assign values:
+        * **`1` (Pre-Failure):** For the rows within the "pre-failure window" of each test.
+        * **`0` (Stable):** For all other rows.
+
+---
+### ## Phase 2: Feature Engineering 🛠️
+
+This is where you extract the "pre-failure signatures" from the data. Your model will learn from these new features, not just the raw values.
+
+4.  **Create Time-Series Features:**
+    * Work on your labeled, master DataFrame.
+    * For each important sensor reading (`pitch`, `roll`, `accel_z`, `weight`, `displacement_1`, etc.), create new feature columns using pandas' `.rolling()` method:
+        * **Rolling Averages:** Calculate 1-second, 3-second, and 5-second rolling averages to smooth the data.
+        * **Rolling Standard Deviations:** Calculate the same rolling standard deviations. This is a **key feature** as it measures signal volatility and instability.
+        * **Rates of Change (Gradients):** Calculate the difference between a data point and the one before it (`.diff()`). This captures how fast things are changing.
+
+---
+### ## Phase 3: Model Training & Evaluation 🤖
+
+Now you can finally train your models on the clean, feature-rich dataset.
+
+5.  **Prepare the Final Dataset & Split:**
+    * Drop the raw sensor columns, keeping only your newly engineered features and the `label` column.
+    * Split your data into training and testing sets using `scikit-learn`.
+    * **Critical:** Do *not* split randomly. Use a `GroupShuffleSplit` based on your `test_id` column. This ensures that data from a single experiment doesn't leak into both your training and testing sets, which would give you a misleadingly high accuracy score.
+
+6.  **Train and Evaluate Your Models:**
+    * **Baseline:** Train a `LogisticRegression` model first. This gives you a baseline score to beat.
+    * **Champion:** Train your `XGBoost` model (`XGBClassifier`) on the same data.
+    * **Evaluate:** Don't just check for accuracy. For this problem, the most important metric is **Recall** for the "Pre-Failure" class. You want to correctly identify as many real failure events as possible, even if it means a few false alarms. Use `scikit-learn`'s `classification_report` and `confusion_matrix` to see the full picture.
+
+---
+### ## Phase 4: Finalize for Deployment 🚀
+
+7.  **Save Your Trained Model:**
+    * Once you are satisfied with your XGBoost model's performance, save the trained model object to a file using a library like `joblib`.
+    * The command will be simple: `joblib.dump(your_model, 'slope_failure_model.joblib')`.
+
+By the end of this process, you will have a single file, `slope_failure_model.joblib`, which is your ready-to-use brain. The next step would be to integrate this file into your backend script to make live predictions.
